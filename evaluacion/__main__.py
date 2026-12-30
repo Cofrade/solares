@@ -5,6 +5,7 @@ python -m evaluacion --reglas     solo las reglas, sin modelo
 """
 
 import json
+import os
 import sys
 import time
 from datetime import date
@@ -77,6 +78,8 @@ def evalua_explicaciones(modelo: Modelo, cuantas: int = 20) -> dict:
 def main() -> None:
     afina = "ajuste" in sys.argv
     frases = AJUSTE if afina else RESERVA
+    os.environ.setdefault("IA_URL", "http://localhost:11434/v1")
+    os.environ.setdefault("IA_MODELO", "qwen2.5:7b")
     modelo = Modelo.del_entorno(espera=180)  # aquí se mide si acierta, no si es rápido
     if not modelo.disponible():
         sys.exit("No hay modelo: revisa IA_URL e IA_MODELO")

@@ -12,6 +12,9 @@ COPY pyproject.toml uv.lock ./
 
 # Solo para rehacer `datos/` desde las fuentes: docker compose run --rm datos
 FROM base AS datos
+# La necesita rasterio y la imagen «slim» no la trae
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
 RUN uv export --locked --no-dev --group datos --no-hashes -o requisitos.txt -q \
     && uv pip install --system --no-cache -r requisitos.txt
 COPY etl etl
