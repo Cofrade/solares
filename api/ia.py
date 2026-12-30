@@ -12,8 +12,8 @@ import time
 import httpx
 
 log = logging.getLogger("solares.ia")
-ESPERA = httpx.Timeout(60, connect=1.5)  # la primera respuesta carga el modelo en memoria
-REINTENTO = 30  # segundos hasta volver a mirar si el modelo ha aparecido
+ESPERA = 30  # segundos; la primera respuesta tiene que cargar el modelo en memoria
+REINTENTO = 30  # segundos hasta volver a probar, si no había modelo o ha fallado
 
 
 class SinModelo(Exception):
@@ -26,6 +26,7 @@ class Modelo:
         url: str | None,
         nombre: str | None,
         clave: str | None = None,
+        espera: float = ESPERA,
         transporte: httpx.BaseTransport | None = None,
     ) -> None:
         self.nombre = nombre if url else None
@@ -34,15 +35,14 @@ class Modelo:
         self._http = httpx.Client(
             base_url=(url or "http://sin-modelo").rstrip("/") + "/",
             headers={"Authorization": f"Bearer {clave}"} if clave else {},
-            timeout=ESPERA,
+            timeout=httpx.Timeout(espera, connect=1.5),
             transport=transporte,
         )
 
     @classmethod
-    def del_entorno(cls) -> "Modelo":
-        return cls(
-            os.environ.get("IA_URL"), os.environ.get("IA_MODELO"), os.environ.get("IA_CLAVE")
-        )
+    def del_entorno(cls, espera: float = ESPERA) -> "Modelo":
+        url, nombre, clave = (os.environ.get(f"IA_{x}") for x in ("URL", "MODELO", "CLAVE"))
+        return cls(url, nombre, clave, espera)
 
     def disponible(self) -> bool:
         """Si el modelo está instalado y responde. Se recuerda un rato para no preguntar siempre."""
@@ -83,7 +83,8 @@ class Modelo:
             r.raise_for_status()
             return r.json()["choices"][0]["message"]["content"].strip()
         except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError) as e:
-            self._visto = None  # puede haberse apagado: la próxima vez se vuelve a mirar
+            # Se le deja descansar: mientras tanto se responde sin él, y al momento
+            self._visto, self._mirado = False, time.monotonic()
             raise SinModelo(f"El modelo ha fallado: {e!r}") from e
 
     def responde_json(self, instrucciones: str, mensaje: str, esquema: dict) -> dict:

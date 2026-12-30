@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from api.explicacion import datos, pega, plantilla
 from api.reglas import CRITERIOS, PESOS
 
 MEJOR = "19065E50300020"
@@ -89,3 +90,31 @@ def test_el_mapa_no_se_vuelve_a_enviar_si_no_ha_cambiado(api):
     assert any(f["id"] and f["properties"]["referencia"] == MEJOR for f in capa["features"])
     otra = api.get("/api/mapa", headers={"If-None-Match": r.headers["etag"]})
     assert otra.status_code == 304
+
+
+def test_la_busqueda_se_puede_aplicar_tal_cual(api):
+    b = api.post("/api/busqueda", json={"texto": "llano y de más de 10 ha"}).json()
+    assert b["entendido"]
+    pesos = {f"peso_{k}": v for k, v in b["pesos"].items()}
+    parcelas = ranking(api, **b["filtros"], **pesos)["parcelas"]
+    assert parcelas
+    assert all(p["pendiente"] <= 3 and p["tamano"] >= 10 for p in parcelas)
+
+
+@pytest.mark.parametrize("texto", ["", "a" * 201])
+def test_no_admite_frases_vacias_ni_larguisimas(api, texto):
+    assert api.post("/api/busqueda", json={"texto": texto}).status_code == 422
+
+
+def test_cada_parcela_tiene_su_explicacion(api):
+    """Sin modelo sale la plantilla, y también pasa el control de cifras."""
+    for p in ranking(api, distancia=12, pendiente=30, tamano=1)["parcelas"][::40]:
+        url = f"/api/parcelas/{p['referencia']}"
+        assert api.get(f"{url}/explicacion").json()["autor"] == "plantilla"
+        ficha = api.get(url).json()
+        assert pega(plantilla(ficha, PESOS), datos(ficha, PESOS)) is None
+
+
+def test_una_descartada_no_tiene_nota_que_explicar(api, bd):
+    r = bd.execute("SELECT referencia FROM terreno WHERE descarte IS NOT NULL LIMIT 1").fetchone()
+    assert api.get(f"/api/parcelas/{r['referencia']}/explicacion").status_code == 404

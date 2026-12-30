@@ -13,9 +13,12 @@ from fastapi import Path as EnRuta
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from . import bd
+from .busqueda import busca
+from .explicacion import Explicador
+from .ia import Modelo
 from .reglas import CRITERIOS, FILTROS, PESOS, ajusta
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -49,6 +52,10 @@ class Consulta(Pesos):
         return {c.clave: getattr(self, c.clave) for c in CRITERIOS}
 
 
+class Frase(BaseModel):
+    texto: str = Field(min_length=1, max_length=200)
+
+
 @asynccontextmanager
 async def vida(app: FastAPI) -> AsyncIterator[None]:
     await run_in_threadpool(bd.piscina.open, wait=True, timeout=60)
@@ -61,6 +68,8 @@ async def vida(app: FastAPI) -> AsyncIterator[None]:
         "datos": resumen,
         "criterios": [asdict(c) | {"menos_es_mejor": c.cuanto_menos_mejor} for c in CRITERIOS],
     }
+    app.state.modelo = Modelo.del_entorno()
+    app.state.explicador = Explicador(app.state.modelo)
     yield
     bd.piscina.close()
 
@@ -108,6 +117,23 @@ def ficha(referencia: Referencia, consulta: Annotated[Pesos, Query()]) -> dict:
     if parcela is None:
         raise HTTPException(404, "Esa parcela no está entre las estudiadas")
     return parcela
+
+
+@app.get("/api/parcelas/{referencia}/explicacion")
+def explicacion(
+    peticion: Request, referencia: Referencia, consulta: Annotated[Pesos, Query()]
+) -> dict:
+    """La nota contada en un par de frases. No cambia ningún número: solo los pone en palabras."""
+    parcela = bd.ficha(referencia, consulta.pesos())
+    if parcela is None or parcela["nota"] is None:
+        raise HTTPException(404, "Esa parcela no tiene nota que explicar")
+    return peticion.app.state.explicador.explica(parcela, consulta.pesos())
+
+
+@app.post("/api/busqueda")
+def busqueda(peticion: Request, frase: Frase) -> dict:
+    """Pasa una frase como «llano y cerca de la red» a filtros y pesos."""
+    return busca(frase.texto, peticion.app.state.modelo)
 
 
 if WEB.is_dir():
