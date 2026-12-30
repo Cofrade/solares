@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Si llega otro cambio, se deja de probar el anterior
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   python:
     runs-on: ubuntu-latest

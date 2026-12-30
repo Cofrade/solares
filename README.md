@@ -52,7 +52,7 @@ Los pesos son un punto de partida razonado, no una norma. Por eso están a la vi
 
 ```mermaid
 flowchart LR
-    F[Catastro, IGN,<br>MITECO y OSM] -->|GeoPandas<br>y rejilla de 5 m| G[datos/*.geojson]
+    F[Catastro, IGN,<br>MITECO y OSM] -->|GeoPandas<br>y rejilla de 5 m| G["datos/*.geojson"]
     G -->|al arrancar| D[(PostGIS)]
     D -->|nota en SQL| A[API<br>FastAPI] --> W[Web<br>React y MapLibre]
     A <-->|lee frases<br>y redacta| M[Modelo local<br>opcional]
