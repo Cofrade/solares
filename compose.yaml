@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgis/postgis:18-3.7-alpine
+    environment:
+      POSTGRES_USER: solares
+      POSTGRES_PASSWORD: solares # solo accesible desde este equipo
+      POSTGRES_DB: solares
+    volumes:
+      - ./base:/docker-entrypoint-initdb.d:ro
+      - ./datos:/datos:ro
+    # La base se crea entera desde `datos/` en cada arranque: no hay nada que conservar
+    tmpfs: /var/lib/postgresql
+    ports:
+      - 127.0.0.1:5436:5432
+    healthcheck:
+      # Por TCP: mientras se cargan los datos, Postgres solo escucha en el socket
+      test: pg_isready -h 127.0.0.1 -U solares
+      interval: 2s
+      retries: 60
+
+  app:
+    build:
+      context: .
+      target: app
+    environment:
+      DATABASE_URL: postgresql://solares:solares@db:5432/solares
+      # Si hay un Ollama en el equipo, se usa. Si no, el programa funciona sin IA
+      IA_URL: ${IA_URL-http://host.docker.internal:11434/v1}
+      IA_MODELO: ${IA_MODELO:-qwen2.5:7b}
+      IA_CLAVE: ${IA_CLAVE:-}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - 127.0.0.1:8095:8095
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: python -c "import urllib.request as u; u.urlopen('http://localhost:8095/salud')"
+      interval: 3s
+      start_period: 20s
+      retries: 20
+
+  # Vuelve a descargar y calcular todo: docker compose run --rm datos
+  datos:
+    build:
+      context: .
+      target: datos
+    profiles: [datos]
+    volumes:
+      - ./datos:/srv/datos
