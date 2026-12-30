@@ -1,0 +1,14 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Web
+node_modules/
+dist/
+
+# Descargas originales: no se publican
+datos/bruto/
+
+.env

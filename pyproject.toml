@@ -1,0 +1,38 @@
+[project]
+name = "solares"
+version = "0.1.0"
+description = "Buscador de terrenos para placas solares, con la nota explicada"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.170.8",
+    "httpx>=0.29.0",
+    "psycopg[binary,pool]>=3.3.11",
+    "uvicorn>=0.58.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[dependency-groups]
+datos = [
+    "geopandas>=1.2.1",
+    "numpy>=2.6.0",
+    "pandas>=3.1.2",
+    "pyogrio>=0.13.0",
+    "rasterio>=1.5.2",
+    "shapely>=2.2.0",
+]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
