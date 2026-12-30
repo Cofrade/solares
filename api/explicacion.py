@@ -24,53 +24,72 @@ PROHIBIDO = re.compile(
     r"|excelente|óptim|viab|econ[óo]mic|cost[eo]|precio|sol\b|radiaci|energ[íi]a solar",
     re.IGNORECASE,
 )
+# «Le resta 3 de 20 puntos»: la cifra es buena y la frase, falsa. Esos tres los suma
+AL_REVES = re.compile(
+    r"\b(?:rest|pierd|quit|penaliz)\w*(?: \w+){0,3} \d+ (?:de|puntos)", re.IGNORECASE
+)
 CIFRA = re.compile(
     r"(\d+(?:[.,]\d+)?)\s*(km\b|ha\b|%|hect[áa]reas?|kil[óo]metros?|por ciento)?", re.IGNORECASE
 )
 
 INSTRUCCIONES = """Redactas la ficha de una parcela para quien busca dónde poner placas solares. \
-Te dan sus datos y escribes dos frases cortas que cuentan de dónde sale su nota.
+Te dan sus datos y cuentas en dos frases cortas de dónde sale su nota.
 
-- Primera frase: su punto fuerte, con su cifra. Puedes añadir el otro dato bueno.
+- Primera frase: su punto fuerte, con su cifra. Si lo demás también es bueno, añádelo.
 - Segunda frase: su punto flojo, con su cifra y los puntos que suma.
 - Usa solo los datos que te dan y copia las cifras tal cual, con su coma y su unidad.
 - No calcules, no compares con otras parcelas, no des consejos ni opiniones.
 - No hables de dinero, permisos, sol ni energía: no están en los datos.
-- Español de España, frases sencillas. Solo el texto, sin título ni listas.
+- Español de España, frases sencillas. Solo el texto, sin título ni listas."""
 
-Ejemplo de datos:
-Nota: 78 de 100
-Distancia: a 1,1 km de la subestación de Trillo, 40 de 45 puntos
-Pendiente media: 1,2 % (casi llana), 31 de 35 puntos
-Tamaño aprovechable: 7,3 ha, 7 de 20 puntos
-Punto fuerte: la distancia
-Punto flojo: el tamaño
-Ejemplo de texto:
-La parcela está a solo 1,1 km de la subestación de Trillo y es casi llana, con un 1,2 % de \
-pendiente media. Su punto flojo es el tamaño: se aprovechan 7,3 ha y suma 7 de 20 puntos.
-
-Ejemplo de datos:
-Nota: 55 de 100
-Distancia: a 7,4 km de la subestación de Cifuentes, 12 de 45 puntos
-Pendiente media: 3,6 % (bastante llana), 23 de 35 puntos
-Tamaño aprovechable: 34,0 ha, 20 de 20 puntos
-Punto fuerte: el tamaño
-Punto flojo: la distancia
-Ejemplo de texto:
-Con 34,0 ha aprovechables, se lleva todos los puntos de tamaño. Lo que más le resta es la \
-distancia: la subestación de Cifuentes queda a 7,4 km y solo suma 12 de 45 puntos."""
+EJEMPLOS = [
+    (
+        """Nota: 78 de 100
+Punto fuerte: la distancia, a 1,1 km de la subestación de Trillo. Suma 40 de 45 puntos
+Punto flojo: el tamaño, 7,3 ha aprovechables. Suma 7 de 20 puntos
+Lo demás: la pendiente, terreno casi llano con un 1,2 % de media. Suma 31 de 35 puntos""",
+        "Está a solo 1,1 km de la subestación de Trillo y el terreno es casi llano, con un 1,2 % "
+        "de pendiente media. Su punto flojo es el tamaño: se aprovechan 7,3 ha y suma 7 de 20 "
+        "puntos.",
+    ),
+    (
+        """Nota: 55 de 100
+Punto fuerte: el tamaño, 34,0 ha aprovechables. Suma 20 de 20 puntos
+Punto flojo: la distancia, a 7,4 km de la subestación de Cifuentes. Suma 12 de 45 puntos
+Lo demás: la pendiente, terreno bastante llano con un 3,6 % de media. Suma 23 de 35 puntos""",
+        "Con 34,0 ha aprovechables se lleva todos los puntos de tamaño, y el terreno es bastante "
+        "llano. Su punto flojo es la distancia: la subestación de Cifuentes queda a 7,4 km y suma "
+        "12 de 45 puntos.",
+    ),
+    (
+        """Nota: 44 de 100
+Punto fuerte: la distancia, a 2,2 km de la subestación de Trillo. Suma 35 de 45 puntos
+Punto flojo: la pendiente, terreno muy inclinado con un 13,8 % de media. Suma 0 de 35 puntos
+Lo demás: el tamaño, 9,1 ha aprovechables. Suma 9 de 20 puntos""",
+        "Lo mejor es la distancia: la subestación de Trillo está a 2,2 km. Su punto flojo es la "
+        "pendiente: el terreno es muy inclinado, con un 13,8 % de media, y ahí no suma puntos.",
+    ),
+    (
+        """Nota: 35 de 100
+Punto fuerte: la pendiente, terreno bastante llano con un 2,1 % de media. Suma 28 de 35 puntos
+Punto flojo: la distancia, a 8,9 km de la subestación de Trillo. Suma 5 de 45 puntos
+Lo demás: el tamaño, 2,4 ha aprovechables. Suma 2 de 20 puntos""",
+        "Lo mejor es el terreno, bastante llano, con un 2,1 % de pendiente media. Su punto flojo "
+        "es la distancia: la subestación de Trillo queda a 8,9 km y suma 5 de 45 puntos.",
+    ),
+]
 
 
 def cifra(valor: float) -> str:
     return f"{valor:.1f}".replace(".", ",")
 
 
-CUESTAS = ((1.5, "casi llana"), (4, "bastante llana"), (8, "algo inclinada"))
+CUESTAS = ((1.5, "casi llano"), (4, "bastante llano"), (8, "algo inclinado"))
 NOMBRES = {"distancia": "la distancia", "pendiente": "la pendiente", "tamano": "el tamaño"}
 
 
 def cuesta(pendiente: float) -> str:
-    return next((texto for tope, texto in CUESTAS if pendiente < tope), "muy inclinada")
+    return next((texto for tope, texto in CUESTAS if pendiente < tope), "muy inclinado")
 
 
 def fuerte_y_flojo(ficha: dict, pesos: Mapping[str, int]) -> tuple[str, str]:
@@ -97,22 +116,21 @@ def donde(ficha: dict) -> str:
 
 def datos(ficha: dict, pesos: Mapping[str, int]) -> str:
     """Lo que ve el modelo. Todo viene escrito como debe salir."""
-    puntos = {
-        k: f"{ficha['puntos'][k]} de {pesos[k]} puntos" if pesos[k] else "ahora no cuenta"
-        for k in pesos
+    medida = {
+        "distancia": donde(ficha),
+        "pendiente": f"terreno {cuesta(ficha['pendiente'])} con un {cifra(ficha['pendiente'])} % "
+        "de media",
+        "tamano": f"{cifra(ficha['tamano'])} ha aprovechables",
     }
     fuerte, flojo = fuerte_y_flojo(ficha, pesos)
-    llana = f"{cifra(ficha['pendiente'])} % ({cuesta(ficha['pendiente'])})"
-    return "\n".join(
-        [
-            f"Nota: {ficha['nota']} de 100",
-            f"Distancia: {donde(ficha)}, {puntos['distancia']}",
-            f"Pendiente media: {llana}, {puntos['pendiente']}",
-            f"Tamaño aprovechable: {cifra(ficha['tamano'])} ha, {puntos['tamano']}",
-            f"Punto fuerte: {NOMBRES[fuerte]}",
-            f"Punto flojo: {NOMBRES[flojo]}",
-        ]
-    )
+    papeles = {fuerte: "Punto fuerte", flojo: "Punto flojo"}
+    otros = [k for k in medida if k not in papeles and pesos[k]]
+    lineas = [f"Nota: {ficha['nota']} de 100"]
+    for clave in (*papeles, *otros):
+        puntos = f"Suma {ficha['puntos'][clave]} de {pesos[clave]} puntos"
+        papel = papeles.get(clave, "Lo demás")
+        lineas.append(f"{papel}: {NOMBRES[clave]}, {medida[clave]}. {puntos}")
+    return "\n".join(lineas)
 
 
 def aviso(ficha: dict) -> str:
@@ -139,6 +157,8 @@ def pega(texto: str, permitido: str) -> str | None:
     sobran = cifras(texto) - cifras(permitido)
     if sobran:
         return f"estas cifras no están en los datos: {', '.join(sorted(sobran))}"
+    if m := AL_REVES.search(texto):
+        return f"dice que pierde los puntos que suma: «{m[0]}»"
     if m := PROHIBIDO.search(texto):
         return f"habla de algo que no está en los datos: «{m[0]}»"
     if re.search(r"[*#\n]|[\u0400-\u9fff]", texto):
@@ -148,13 +168,14 @@ def pega(texto: str, permitido: str) -> str | None:
 
 def plantilla(ficha: dict, pesos: Mapping[str, int]) -> str:
     _, flojo = fuerte_y_flojo(ficha, pesos)
+    sitio = f" {donde(ficha)}" if pesos["distancia"] else ""
     dato = {
         "distancia": "",
         "pendiente": f", con un {cifra(ficha['pendiente'])} % de media",
         "tamano": f", con {cifra(ficha['tamano'])} ha aprovechables",
     }[flojo]
     return (
-        f"Es {cuesta(ficha['pendiente'])} y está {donde(ficha)}. Su punto flojo es "
+        f"Es un terreno {cuesta(ficha['pendiente'])}{sitio}. Su punto flojo es "
         f"{NOMBRES[flojo]}{dato}: suma {ficha['puntos'][flojo]} de {pesos[flojo]} puntos."
     )
 
@@ -181,11 +202,11 @@ class Explicador:
 
     def _con_modelo(self, ficha: dict, pesos: Mapping[str, int]) -> str:
         hechos = datos(ficha, pesos)
-        texto = self._modelo.responde(INSTRUCCIONES, hechos)
+        texto = self._modelo.responde(INSTRUCCIONES, hechos, ejemplos=EJEMPLOS)
         fallo = pega(texto, hechos)
         if fallo:
             correccion = f"{hechos}\n\nTu texto anterior no vale por {fallo}. Escríbelo otra vez."
-            texto = self._modelo.responde(INSTRUCCIONES, correccion)
+            texto = self._modelo.responde(INSTRUCCIONES, correccion, ejemplos=EJEMPLOS)
             fallo = pega(texto, hechos)
         if fallo:
             raise SinModelo(f"texto rechazado por {fallo}")

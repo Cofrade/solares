@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import time
+from collections.abc import Sequence
 
 import httpx
 
@@ -60,13 +61,24 @@ class Modelo:
         log.info("Modelo %s: %s", self.nombre, "listo" if self._visto else "no disponible")
         return self._visto
 
-    def responde(self, instrucciones: str, mensaje: str, esquema: dict | None = None) -> str:
+    def responde(
+        self,
+        instrucciones: str,
+        mensaje: str,
+        esquema: dict | None = None,
+        ejemplos: Sequence[tuple[str, str]] = (),
+    ) -> str:
         if not self.disponible():
             raise SinModelo("No hay modelo")
         cuerpo = {
             "model": self.nombre,
             "messages": [
                 {"role": "system", "content": instrucciones},
+                *(
+                    {"role": quien, "content": texto}
+                    for ejemplo in ejemplos
+                    for quien, texto in zip(("user", "assistant"), ejemplo, strict=True)
+                ),
                 {"role": "user", "content": mensaje},
             ],
             "temperature": 0,  # la misma pregunta, la misma respuesta
@@ -87,8 +99,15 @@ class Modelo:
             self._visto, self._mirado = False, time.monotonic()
             raise SinModelo(f"El modelo ha fallado: {e!r}") from e
 
-    def responde_json(self, instrucciones: str, mensaje: str, esquema: dict) -> dict:
-        texto = self.responde(instrucciones, mensaje, esquema)
+    def responde_json(
+        self,
+        instrucciones: str,
+        mensaje: str,
+        esquema: dict,
+        ejemplos: Sequence[tuple[str, dict]] = (),
+    ) -> dict:
+        turnos = [(pide, json.dumps(da, ensure_ascii=False)) for pide, da in ejemplos]
+        texto = self.responde(instrucciones, mensaje, esquema, turnos)
         try:
             datos = json.loads(texto)
         except json.JSONDecodeError as e:

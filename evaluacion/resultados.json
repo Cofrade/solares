@@ -1,0 +1,16 @@
+{
+  "fecha": "2026-12-30",
+  "modelo": "qwen2.5:7b",
+  "busqueda": {
+    "frases": 24,
+    "reglas": 21,
+    "modelo": 24,
+    "juntos": 24,
+    "segundos": 0.92
+  },
+  "explicaciones": {
+    "parcelas": 20,
+    "validas": 20,
+    "segundos": 0.82
+  }
+}

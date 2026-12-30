@@ -11,12 +11,12 @@ from datetime import date
 from pathlib import Path
 
 from api import bd
-from api.busqueda import Lectura, convierte, lee_con_modelo, lee_con_reglas
-from api.explicacion import INSTRUCCIONES, datos, pega
+from api.busqueda import Lectura, convierte, junta, lee_con_modelo, lee_con_reglas
+from api.explicacion import EJEMPLOS, INSTRUCCIONES, datos, pega
 from api.ia import Modelo, SinModelo
 from api.reglas import FILTROS, PESOS
 
-from .frases import FRASES
+from .frases import AJUSTE, RESERVA, Frase
 
 RESULTADOS = Path(__file__).parent / "resultados.json"
 
@@ -27,17 +27,18 @@ def acierta(lectura: Lectura, filtros: dict | None, importa: dict) -> bool:
     leidos = {k: convierte(k, *v) for k, v in lectura.cifras.items()}
     prioridades = {k: v for k, v in lectura.importa.items() if v != "normal"}
     iguales = leidos.keys() == filtros.keys() and all(
-        abs(leidos[k] - v) < 0.06 for k, v in filtros.items()
+        any(abs(leidos[k] - x) < 0.06 for x in (v if isinstance(v, tuple) else (v,)))
+        for k, v in filtros.items()
     )
     return iguales and prioridades == importa
 
 
-def evalua_busqueda(nombre: str, lee) -> dict:
+def evalua_busqueda(nombre: str, lector, frases: list[Frase]) -> tuple[int, float]:
     print(f"\n{nombre}")
     bien, inicio = 0, time.monotonic()
-    for frase, filtros, importa in FRASES:
+    for frase, filtros, importa in frases:
         try:
-            lectura = lee(frase)
+            lectura = lector(frase)
         except SinModelo as e:
             print(f"   falla: {frase} -> {e}", flush=True)
             continue
@@ -46,9 +47,9 @@ def evalua_busqueda(nombre: str, lee) -> dict:
         else:
             importancias = {k: v for k, v in lectura.importa.items() if v != "normal"}
             print(f"   falla: {frase} -> {lectura.cifras} {importancias}", flush=True)
-    segundos = (time.monotonic() - inicio) / len(FRASES)
-    print(f"{bien} de {len(FRASES)} ({segundos:.2f} s por frase)", flush=True)
-    return {"aciertos": bien, "de": len(FRASES), "segundos": round(segundos, 2)}
+    segundos = (time.monotonic() - inicio) / len(frases)
+    print(f"{bien} de {len(frases)} ({segundos:.2f} s por frase)", flush=True)
+    return bien, round(segundos, 2)
 
 
 def evalua_explicaciones(modelo: Modelo, cuantas: int = 20) -> dict:
@@ -61,7 +62,7 @@ def evalua_explicaciones(modelo: Modelo, cuantas: int = 20) -> dict:
     for parcela in elegidas:
         ficha = bd.ficha(parcela["referencia"], PESOS)
         hechos = datos(ficha, PESOS)
-        texto = modelo.responde(INSTRUCCIONES, hechos)
+        texto = modelo.responde(INSTRUCCIONES, hechos, ejemplos=EJEMPLOS)
         fallo = pega(texto, hechos)
         bien += fallo is None
         print(f"   {'vale ' if fallo is None else 'fuera'} {ficha['nota']:3} {texto}", flush=True)
@@ -69,22 +70,39 @@ def evalua_explicaciones(modelo: Modelo, cuantas: int = 20) -> dict:
             print(f"         {fallo}", flush=True)
     segundos = (time.monotonic() - inicio) / len(elegidas)
     print(f"{bien} de {len(elegidas)} pasan a la primera ({segundos:.2f} s cada una)")
-    return {"aciertos": bien, "de": len(elegidas), "segundos": round(segundos, 2)}
+    bd.piscina.close()
+    return {"parcelas": len(elegidas), "validas": bien, "segundos": round(segundos, 2)}
 
 
 def main() -> None:
-    reglas = evalua_busqueda("Reglas", lee_con_reglas)
-    if "--reglas" in sys.argv:
-        return
+    afina = "ajuste" in sys.argv
+    frases = AJUSTE if afina else RESERVA
     modelo = Modelo.del_entorno(espera=180)  # aquí se mide si acierta, no si es rápido
     if not modelo.disponible():
         sys.exit("No hay modelo: revisa IA_URL e IA_MODELO")
+    leidas: dict[str, Lectura] = {}
+
+    def con_modelo(frase: str) -> Lectura:
+        leidas[frase] = lee_con_modelo(frase, modelo)
+        return leidas[frase]
+
+    def juntos(frase: str) -> Lectura:
+        return junta(lee_con_reglas(frase), leidas.get(frase, Lectura()))
+
+    reglas, _ = evalua_busqueda("Solo reglas", lee_con_reglas, frases)
+    solo, segundos = evalua_busqueda("Solo modelo", con_modelo, frases)
+    los_dos, _ = evalua_busqueda("Reglas y modelo", juntos, frases)
+    if afina:
+        return
     resultados = {
         "fecha": date.today().isoformat(),
         "modelo": modelo.nombre,
         "busqueda": {
+            "frases": len(frases),
             "reglas": reglas,
-            "modelo": evalua_busqueda(modelo.nombre, lambda f: lee_con_modelo(f, modelo)),
+            "modelo": solo,
+            "juntos": los_dos,
+            "segundos": segundos,
         },
         "explicaciones": evalua_explicaciones(modelo),
     }
