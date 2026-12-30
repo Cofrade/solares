@@ -31,6 +31,9 @@ export const fila = (page: Page, referencia: string) =>
 export const cuantas = async (page: Page) =>
   Number((await page.locator('.resumen h2').innerText()).replace(/\D/g, ''));
 
+/** 0 es mirar en vertical; 90, al horizonte. */
+export const inclinacion = (page: Page) => page.evaluate(() => window.solares.mapa.getPitch());
+
 /** Los números salen cuando el mapa ya tiene las parcelas y está encuadrado. */
 export const mapaListo = (page: Page) =>
   page.waitForFunction(() => {

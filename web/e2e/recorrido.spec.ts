@@ -1,4 +1,4 @@
-import { cuantas, enPantalla, expect, fila, mapaListo, MEJOR, test } from './comun.ts';
+import { cuantas, enPantalla, expect, fila, inclinacion, mapaListo, MEJOR, test } from './comun.ts';
 
 test('la lista llega ordenada y los filtros la acortan', async ({ app }) => {
   const notas = (await app.locator('.fila.parcela .nota').allInnerTexts()).map(Number);
@@ -79,22 +79,38 @@ test('una parcela descartada dice por qué', async ({ app }) => {
   await expect(app.locator('.ficha .datos')).toContainText(descartada);
 });
 
-test('se baja a la parcela y se vuelve al mismo sitio', async ({ app }) => {
-  await fila(app, MEJOR).click();
-  await expect(app.locator('.tramo')).toBeVisible();
-  await mapaListo(app);
-  const sitio = () =>
-    app.evaluate(() => {
-      const { mapa } = window.solares;
-      return [mapa.getZoom(), ...mapa.getCenter().toArray(), mapa.getPitch()].map((v) => v.toFixed(4));
+test.describe('bajada', () => {
+  // Más pequeña: sin tarjeta gráfica, el relieve lo dibuja el procesador
+  test.use({ viewport: { width: 960, height: 640 } });
+
+  test('se baja a la parcela y se vuelve al mismo sitio', async ({ app }) => {
+    await fila(app, MEJOR).click();
+    await expect(app.locator('.tramo')).toBeVisible();
+    await mapaListo(app);
+    const sitio = () =>
+      app.evaluate(() => {
+        const { mapa } = window.solares;
+        return [mapa.getZoom(), ...mapa.getCenter().toArray(), mapa.getPitch()].map((v) => v.toFixed(4));
+      });
+    const antes = await sitio();
+    await app.getByRole('button', { name: 'Bajar a la parcela' }).click();
+    await app.waitForFunction(() => window.solares.abajo, null, { timeout: 40_000 });
+    await expect.poll(() => inclinacion(app)).toBeGreaterThan(80);
+    await app.getByRole('button', { name: 'Volver al mapa' }).click();
+    await expect(app.getByRole('button', { name: 'Bajar a la parcela' })).toBeVisible();
+    await expect.poll(sitio, { timeout: 30_000 }).toEqual(antes);
+  });
+
+  test('si el relieve tarda en llegar, la cámara acaba igual de bien', async ({ app }) => {
+    await app.route(/xyz-mdt/, async (ruta) => {
+      await new Promise((r) => setTimeout(r, 3500));
+      await ruta.continue().catch(() => {});
     });
-  const antes = await sitio();
-  await app.getByRole('button', { name: 'Bajar a la parcela' }).click();
-  await app.waitForFunction(() => window.solares.abajo, null, { timeout: 40_000 });
-  expect(await app.evaluate(() => window.solares.mapa.getPitch())).toBeGreaterThan(80);
-  await app.getByRole('button', { name: 'Volver al mapa' }).click();
-  await expect(app.getByRole('button', { name: 'Bajar a la parcela' })).toBeVisible();
-  await expect.poll(sitio, { timeout: 30_000 }).toEqual(antes);
+    await fila(app, '19065E01400016').click(); // lejos de lo que ya se ha descargado
+    await app.getByRole('button', { name: 'Bajar a la parcela' }).click();
+    await app.waitForFunction(() => window.solares.abajo, null, { timeout: 40_000 });
+    await expect.poll(() => inclinacion(app), { timeout: 30_000 }).toBeGreaterThan(80);
+  });
 });
 
 test('si el IGN no responde, la lista y las parcelas siguen ahí', async ({ page }) => {

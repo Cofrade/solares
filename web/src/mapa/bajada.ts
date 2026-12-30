@@ -29,6 +29,7 @@ export class Bajada {
   private plantada = false;
   private acabada = false;
   private readonly e: Escena;
+  private readonly sitio: LngLat;
   private readonly partida: { centro: Position; zoom: number; altura: number };
   private readonly cortar = new AbortController();
   private readonly mapa: Mapa;
@@ -44,6 +45,7 @@ export class Bajada {
     this.mapa = mapa;
     this.alVolver = alVolver;
     this.e = escena(parcela, centro, subestacion);
+    this.sitio = LngLat.convert(plano(this.e.centro).aGrados(this.e.sitio));
     this.rumbo = this.e.rumbo;
     const c = mapa.getCenter();
     const zoom = mapa.getZoom();
@@ -75,14 +77,11 @@ export class Bajada {
     pon('borde', e.borde);
     this.mira();
 
-    // Hace falta el relieve para saber a qué altura está el suelo
-    const sitio = LngLat.convert(plano(e.centro).aGrados(e.sitio));
-    await Promise.race([
-      new Promise((listo) => mapa.once('idle', listo)),
-      new Promise((listo) => setTimeout(listo, 900)),
-    ]);
+    // Se espera un poco al relieve. Si tarda más, la cámara se irá ajustando por el camino
+    for (let i = 0; i < 18 && !this.cota(); i++) await new Promise((r) => setTimeout(r, 50));
     if (this.acabada) return;
-    this.suelo = mapa.queryTerrainElevation(sitio) ?? 1000;
+    this.pisa(Infinity);
+    mapa.on('idle', this.asienta);
     mapa.setLayoutProperty('foto', 'visibility', 'visible');
     mapa.setPaintProperty('foto', 'raster-opacity', 1);
     this.capas(false);
@@ -92,12 +91,30 @@ export class Bajada {
     } else this.anda();
   }
 
+  /** Metros sobre el mar donde se pone los pies, o 0 si ese trozo de relieve no ha llegado. */
+  private cota() {
+    return this.mapa.queryTerrainElevation(this.sitio) ?? 0;
+  }
+
+  /** Acerca el suelo al que dice el relieve, sin saltos aunque llegue tarde o más fino. */
+  private pisa(ms: number) {
+    this.suelo += (this.cota() - this.suelo) * (1 - Math.exp(-Math.max(ms, 0) / 150));
+  }
+
+  /** Ya abajo, si el relieve acaba de llegar, se recoloca. */
+  private readonly asienta = () => {
+    if (this.t < 1 || Math.abs(this.cota() - this.suelo) < 0.05) return;
+    this.pisa(Infinity);
+    this.coloca(1);
+  };
+
   /** Avanza o retrocede por el mismo camino: así se puede dar la vuelta a mitad de bajada. */
   private anda() {
     let antes = performance.now();
     cancelAnimationFrame(this.cuadro);
     const paso = (ahora: number) => {
       const dura = this.sentido > 0 ? DURA : DURA * 0.55;
+      this.pisa(ahora - antes);
       this.coloca(limita(this.t + (this.sentido * (ahora - antes)) / dura, 0, 1));
       antes = ahora;
       if (this.sentido > 0 && this.t > 0.52) this.planta(true);
@@ -126,7 +143,9 @@ export class Bajada {
     const x = t < 1 ? px * resto - Math.sin(rumbo) * lejos : e.sitio[0];
     const y = t < 1 ? py * resto - Math.cos(rumbo) * lejos : e.sitio[1];
 
-    const alto = this.suelo + h;
+    // Nunca por debajo de una loma: el mapa enderezaría la cámara de golpe
+    const loma = mapa.queryTerrainElevation(aGrados([x, y]) as [number, number]) ?? 0;
+    const alto = Math.max(this.suelo + h, loma + Math.min(h, 3));
     const fondo = Math.min(h / Math.max(Math.cos(cabeceo), 1e-3), h * 9);
     const mx = x + Math.sin(rumbo) * Math.sin(cabeceo) * fondo;
     const my = y + Math.cos(rumbo) * Math.sin(cabeceo) * fondo;
@@ -230,6 +249,7 @@ export class Bajada {
     const { mapa, partida } = this;
     cancelAnimationFrame(this.cuadro);
     this.cortar.abort();
+    mapa.off('idle', this.asienta);
     this.planta(false);
     mapa.setTerrain(null);
     mapa.setSky({

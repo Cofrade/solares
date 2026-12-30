@@ -175,6 +175,7 @@ button {
 .filtro {
   display: grid;
   grid-template-columns: 1fr auto;
+  align-content: end; /* si un rótulo ocupa dos líneas, las barras siguen a la misma altura */
   align-items: baseline;
 }
 .filtro output {
