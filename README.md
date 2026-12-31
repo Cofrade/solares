@@ -95,7 +95,7 @@ Para repetirlo, con la base de datos en marcha: `uv run python -m evaluacion`.
 
 ## Pruebas
 
-Las de Python usan un PostGIS de verdad con los datos del repositorio, y un modelo de mentira que falla, inventa cifras o se sale del formulario. Las del navegador recorren la aplicación en ordenador y en móvil: filtran, cambian pesos, buscan, eligen en el mapa y bajan a una parcela, también con el relieve llegando tarde o sin conexión con el IGN. GitHub Actions las pasa todas en cada cambio.
+Las de Python usan un PostGIS de verdad con los datos del repositorio, y un modelo de mentira que falla, inventa cifras o se sale del formulario. Las del navegador recorren la aplicación en ordenador y en móvil: filtran, cambian pesos, buscan, eligen en el mapa y bajan a una parcela, también con el relieve llegando tarde o sin conexión con el IGN. Ahí el IGN es de mentira, para que el resultado no dependa de sus servidores. GitHub Actions las pasa todas en cada cambio.
 
 ```bash
 docker compose up -d --wait db && uv run --all-groups pytest

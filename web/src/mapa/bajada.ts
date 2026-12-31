@@ -25,6 +25,8 @@ export class Bajada {
   private rumbo: number;
   private cabeceo = CABECEO;
   private suelo = 0;
+  private alto = 0;
+  private vigila = 0;
   private cerca = false;
   private plantada = false;
   private acabada = false;
@@ -81,7 +83,8 @@ export class Bajada {
     for (let i = 0; i < 18 && !this.cota(); i++) await new Promise((r) => setTimeout(r, 50));
     if (this.acabada) return;
     this.pisa(Infinity);
-    mapa.on('idle', this.asienta);
+    // Con un reloj y no con «idle»: si una sola foto no llega, el mapa no descansa nunca
+    this.vigila = window.setInterval(this.asienta, 250);
     mapa.setLayoutProperty('foto', 'visibility', 'visible');
     mapa.setPaintProperty('foto', 'raster-opacity', 1);
     this.capas(false);
@@ -101,9 +104,11 @@ export class Bajada {
     this.suelo += (this.cota() - this.suelo) * (1 - Math.exp(-Math.max(ms, 0) / 150));
   }
 
-  /** Ya abajo, si el relieve acaba de llegar, se recoloca. */
+  /** Ya abajo, si el relieve acaba de llegar o el mapa ha movido la cámara, se recoloca. */
   private readonly asienta = () => {
-    if (this.t < 1 || Math.abs(this.cota() - this.suelo) < 0.05) return;
+    if (this.t < 1) return;
+    const girada = Math.abs(this.mapa.getPitch() - this.cabeceo) > 0.5;
+    if (!girada && Math.abs(this.cota() - this.suelo) < 0.05) return;
     this.pisa(Infinity);
     this.coloca(1);
   };
@@ -146,6 +151,7 @@ export class Bajada {
     // Nunca por debajo de una loma: el mapa enderezaría la cámara de golpe
     const loma = mapa.queryTerrainElevation(aGrados([x, y]) as [number, number]) ?? 0;
     const alto = Math.max(this.suelo + h, loma + Math.min(h, 3));
+    this.alto = alto;
     const fondo = Math.min(h / Math.max(Math.cos(cabeceo), 1e-3), h * 9);
     const mx = x + Math.sin(rumbo) * Math.sin(cabeceo) * fondo;
     const my = y + Math.cos(rumbo) * Math.sin(cabeceo) * fondo;
@@ -249,7 +255,7 @@ export class Bajada {
     const { mapa, partida } = this;
     cancelAnimationFrame(this.cuadro);
     this.cortar.abort();
-    mapa.off('idle', this.asienta);
+    clearInterval(this.vigila);
     this.planta(false);
     mapa.setTerrain(null);
     mapa.setSky({
@@ -271,5 +277,10 @@ export class Bajada {
 
   get abajo() {
     return this.t === 1;
+  }
+
+  /** Metros de la cámara sobre el suelo que hay ahora mismo debajo. */
+  get altura() {
+    return this.alto - this.cota();
   }
 }

@@ -15,7 +15,7 @@ test('en el móvil se filtra en un cajón y la ficha sube desde abajo', async ({
   const ficha = app.getByRole('complementary', { name: 'Ficha de la parcela' });
   await expect(ficha.locator('header .nota')).toBeInViewport();
   await ficha.getByRole('button', { name: 'Cerrar la ficha' }).tap();
-  await expect(ficha).toHaveAttribute('data-abierta', 'no');
+  await expect(ficha).toBeHidden();
 });
 
 test('nada se sale por los lados', async ({ app }) => {

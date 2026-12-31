@@ -1,4 +1,14 @@
-import { cuantas, enPantalla, expect, fila, inclinacion, mapaListo, MEJOR, test } from './comun.ts';
+import {
+  cuantas,
+  enPantalla,
+  expect,
+  fila,
+  inclinacion,
+  mapaListo,
+  MEJOR,
+  sinSalirAlIgn,
+  test,
+} from './comun.ts';
 
 test('la lista llega ordenada y los filtros la acortan', async ({ app }) => {
   const notas = (await app.locator('.fila.parcela .nota').allInnerTexts()).map(Number);
@@ -21,7 +31,7 @@ test('la ficha explica la nota y casa con la lista', async ({ app }) => {
   expect(puntos.reduce((a, b) => a + b)).toBe(nota);
   await expect(ficha.locator('.motivo .firma')).toBeVisible({ timeout: 40_000 });
   await app.keyboard.press('Escape');
-  await expect(ficha).toHaveAttribute('data-abierta', 'no');
+  await expect(ficha).toBeHidden();
 });
 
 test('cambiar los pesos cambia las notas', async ({ app }) => {
@@ -101,16 +111,35 @@ test.describe('bajada', () => {
     await expect.poll(sitio, { timeout: 30_000 }).toEqual(antes);
   });
 
-  test('si el relieve tarda en llegar, la cámara acaba igual de bien', async ({ app }) => {
-    await app.route(/xyz-mdt/, async (ruta) => {
-      await new Promise((r) => setTimeout(r, 3500));
-      await ruta.continue().catch(() => {});
-    });
-    await fila(app, '19065E01400016').click(); // lejos de lo que ya se ha descargado
-    await app.getByRole('button', { name: 'Bajar a la parcela' }).click();
-    await app.waitForFunction(() => window.solares.abajo, null, { timeout: 40_000 });
-    await expect.poll(() => inclinacion(app), { timeout: 30_000 }).toBeGreaterThan(80);
+  test('si el relieve llega cuando ya se ha aterrizado, la cámara sube con él', async ({ page }) => {
+    let llega = () => {};
+    const relieve = new Promise<void>((r) => (llega = r));
+    await sinSalirAlIgn(page);
+    await page.route(/xyz-mdt/, (ruta) => relieve.then(() => ruta.fallback()));
+    await page.route(/pnoa/, () => {}); // y la foto no llega nunca
+    await page.goto('/');
+    await fila(page, MEJOR).click();
+    await page.getByRole('button', { name: 'Bajar a la parcela' }).click();
+    await page.waitForFunction(() => window.solares.abajo, null, { timeout: 40_000 });
+
+    llega();
+    const cota = () =>
+      page.evaluate(() => {
+        const { mapa } = window.solares;
+        return Math.round(mapa.queryTerrainElevation(mapa.getCenter()) ?? 0);
+      });
+    await expect.poll(cota).toBe(1000);
+    await expect.poll(() => page.evaluate(() => Math.round(window.solares.altura!))).toBe(9);
+    await expect.poll(() => inclinacion(page)).toBeGreaterThan(80);
   });
+});
+
+test('con el IGN atascado, las parcelas salen igual', async ({ page }) => {
+  await page.route(/idee\.es|ign\.es/, () => {});
+  await page.goto('/');
+  await expect(page.locator('.numero')).toHaveCount(10);
+  await fila(page, MEJOR).click();
+  await expect(page.locator('.tramo')).toBeVisible();
 });
 
 test('si el IGN no responde, la lista y las parcelas siguen ahí', async ({ page }) => {

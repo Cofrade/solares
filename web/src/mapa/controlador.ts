@@ -83,7 +83,8 @@ export class Controlador {
     mapa.addControl(new ScaleControl({ maxWidth: 110 }), 'bottom-right');
     this.centros = new Map(contexto.subestaciones.map((s) => [s.id, this.senala(s)]));
 
-    mapa.once('load', () => {
+    // En cuanto hay estilo: con «load» las parcelas esperarían a que el IGN lo enviase todo
+    mapa.once('style.load', () => {
       const pon = (fuente: string, features: Feature[]) =>
         mapa.getSource<GeoJSONSource>(fuente)?.setData(coleccion(features));
       mapa.getSource<GeoJSONSource>('parcelas')?.setData(capa);
@@ -294,6 +295,10 @@ export class Controlador {
 
   get abajo() {
     return this.bajada?.abajo ?? false;
+  }
+
+  get altura() {
+    return this.bajada?.altura ?? null;
   }
 
   destruye() {

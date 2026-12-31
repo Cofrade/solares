@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { type Page, test as base, expect } from '@playwright/test';
 import type { Controlador } from '../src/mapa/controlador.ts';
 
@@ -5,6 +6,18 @@ declare global {
   interface Window {
     solares: Controlador;
   }
+}
+
+// Un trozo de terreno liso a 1.000 metros, con el formato de las teselas de relieve del IGN
+const RELIEVE = fileURLToPath(new URL('relieve.png', import.meta.url));
+
+/** Hace de IGN: se prueba la aplicación, no lo rápido que van hoy sus servidores. */
+export async function sinSalirAlIgn(page: Page) {
+  await page.route(/idee\.es|ign\.es/, (ruta) =>
+    /vt-mapabase/.test(ruta.request().url())
+      ? ruta.fulfill({ status: 204 })
+      : ruta.fulfill({ path: RELIEVE, headers: { 'Access-Control-Allow-Origin': '*' } }),
+  );
 }
 
 /** Cada prueba empieza con la aplicación abierta, y falla si la consola se queja. */
@@ -18,6 +31,7 @@ export const test = base.extend<{ app: Page }>({
         quejas.push(m.text());
       }
     });
+    await sinSalirAlIgn(page);
     await page.goto('/');
     await expect(page.locator('.fila.parcela').first()).toBeVisible();
     await use(page);
