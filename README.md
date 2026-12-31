@@ -1,10 +1,12 @@
-<img src="docs/recorrido.webp" width="100%" alt="Se escribe «Para 8 megas, cerca de la red», la lista y el mapa se quedan con las parcelas que cumplen, se elige la primera y la cámara baja del cielo hasta ella, con paneles de ejemplo y la subestación al fondo.">
+<img src="docs/cabecera.webp" width="100%" alt="Los campos de la Alcarria de noche, vistos desde arriba y dibujados con letras. Una luz los recorre y pone nota a cada parcela. La de 89 se enciende, le brotan paneles y la energía viaja 0,9 km hasta la subestación, que enciende el letrero.">
 
 # Solares
 
 [![Pruebas](https://github.com/Cofrade/solares/actions/workflows/pruebas.yml/badge.svg)](https://github.com/Cofrade/solares/actions/workflows/pruebas.yml)
 
 Buscador de terrenos para placas solares en Brihuega y Torija (Guadalajara). Puntúa 4.641 parcelas reales con datos abiertos, explica cada nota y permite bajar a ver el sitio.
+
+![Se escribe «Para 8 megas, cerca de la red», la lista y el mapa se quedan con las parcelas que cumplen, se elige la primera y la cámara baja del cielo hasta ella, con paneles de ejemplo y la subestación al fondo.](docs/recorrido.webp)
 
 ## Cómo probarlo
 
