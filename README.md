@@ -2,6 +2,8 @@
 
 # Solares
 
+[![Pruebas](https://github.com/Cofrade/solares/actions/workflows/pruebas.yml/badge.svg)](https://github.com/Cofrade/solares/actions/workflows/pruebas.yml)
+
 Buscador de terrenos para placas solares en Brihuega y Torija (Guadalajara). Puntúa 4.641 parcelas reales con datos abiertos, explica cada nota y permite bajar a ver el sitio.
 
 ## Cómo probarlo
@@ -93,7 +95,7 @@ Para repetirlo, con la base de datos en marcha: `uv run python -m evaluacion`.
 
 ## Pruebas
 
-Las de Python usan un PostGIS de verdad con los datos del repositorio, y un modelo de mentira que falla, inventa cifras o se sale del formulario. Las del navegador recorren la aplicación en ordenador y en móvil: filtran, cambian pesos, buscan, eligen en el mapa y bajan a una parcela, también con el relieve llegando tarde o sin conexión con el IGN. Están preparadas para que GitHub Actions las pase en cada cambio.
+Las de Python usan un PostGIS de verdad con los datos del repositorio, y un modelo de mentira que falla, inventa cifras o se sale del formulario. Las del navegador recorren la aplicación en ordenador y en móvil: filtran, cambian pesos, buscan, eligen en el mapa y bajan a una parcela, también con el relieve llegando tarde o sin conexión con el IGN. GitHub Actions las pasa todas en cada cambio.
 
 ```bash
 docker compose up -d --wait db && uv run --all-groups pytest
